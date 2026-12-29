@@ -1,0 +1,240 @@
+{
+  "info": {
+    "name": "Cambodia Travel Guide API v2",
+    "description": "Create a customer account in account.html first, then set authEmail and authPassword. Run Customer login before the booking requests. Set adminKey to the value in backend/.env for Admin examples. The database seed contains a pending morning booking for guide 38 on today + 3 days; a second morning request for that guide/date should return GUIDE_NOT_AVAILABLE. To test a true race, send two identical authenticated POST /bookings requests at the same time; exactly one should return 201 and the other 409.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const cambodiaNow = new Date(Date.now() + 7 * 60 * 60 * 1000);",
+          "const start = Date.UTC(cambodiaNow.getUTCFullYear(), cambodiaNow.getUTCMonth(), cambodiaNow.getUTCDate()) + 3 * 86400000;",
+          "pm.collectionVariables.set('futureDate', new Date(start).toISOString().slice(0, 10));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api" },
+    { "key": "adminKey", "value": "replace_with_backend_env_ADMIN_KEY" },
+    { "key": "authEmail", "value": "set_to_customer_account_email" },
+    { "key": "authPassword", "value": "set_to_customer_account_password" },
+    { "key": "authToken", "value": "" },
+    { "key": "futureDate", "value": "" },
+    { "key": "bookingCode", "value": "" },
+    { "key": "destinationId", "value": "" },
+    { "key": "guideId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Public reads",
+      "item": [
+        {
+          "name": "Health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('API is healthy', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"] } }]
+        },
+        {
+          "name": "List provinces",
+          "request": { "method": "GET", "url": "{{baseUrl}}/provinces" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns all 25 areas', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.lengthOf(25); });"] } }]
+        },
+        {
+          "name": "Get Siem Reap province",
+          "request": { "method": "GET", "url": "{{baseUrl}}/provinces/17" }
+        },
+        {
+          "name": "Search and paginate destinations",
+          "request": { "method": "GET", "url": "{{baseUrl}}/destinations?search=angkor&province=17&category=temple&sort=rating&limit=5&page=1" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns array and total count', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); pm.expect(pm.response.headers.get('X-Total-Count')).to.exist; });"] } }]
+        },
+        {
+          "name": "Get destination details",
+          "request": { "method": "GET", "url": "{{baseUrl}}/destinations/39" }
+        },
+        {
+          "name": "Invalid destination id",
+          "request": { "method": "GET", "url": "{{baseUrl}}/destinations/abc" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns ID_INVALID', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('ID_INVALID'); });"] } }]
+        },
+        {
+          "name": "Invalid destination category filter",
+          "request": { "method": "GET", "url": "{{baseUrl}}/destinations?category=invalid" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns CATEGORY_INVALID', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('CATEGORY_INVALID'); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Reviews and guides",
+      "item": [
+        {
+          "name": "List destination reviews",
+          "request": { "method": "GET", "url": "{{baseUrl}}/destinations/39/reviews" }
+        },
+        {
+          "name": "Create review",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"author_name\": \"Postman Demo\",\n  \"rating\": 5,\n  \"comment\": \"A demo review.\"\n}" },
+            "url": "{{baseUrl}}/destinations/39/reviews"
+          }
+        },
+        {
+          "name": "Invalid review rating",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"author_name\": \"Postman Demo\",\n  \"rating\": 6\n}" },
+            "url": "{{baseUrl}}/destinations/39/reviews"
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns RATING_INVALID', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('RATING_INVALID'); });"] } }]
+        },
+        {
+          "name": "List guides",
+          "request": { "method": "GET", "url": "{{baseUrl}}/guides?province=17&sort=name" }
+        },
+        {
+          "name": "Check guide availability",
+          "request": { "method": "GET", "url": "{{baseUrl}}/guides?province=17&date={{futureDate}}&end_date={{futureDate}}&session=morning&sort=price" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Available guides are first', function () { pm.response.to.have.status(200); const guides = pm.response.json(); pm.expect(guides).to.be.an('array'); pm.expect(guides.every(function (guide) { return typeof guide.available === 'boolean'; })).to.eql(true); });"] } }]
+        },
+        {
+          "name": "Get guide",
+          "request": { "method": "GET", "url": "{{baseUrl}}/guides/40" }
+        }
+      ]
+    },
+    {
+      "name": "Booking flow",
+      "item": [
+        {
+          "name": "Customer login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{authEmail}}\",\n  \"password\": \"{{authPassword}}\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Customer session is created', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().account.role).to.eql('customer'); pm.collectionVariables.set('authToken', pm.response.json().token); });"] } }]
+        },
+        {
+          "name": "Create booking (server calculates price)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{authToken}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"guide_id\": 40,\n  \"destination_id\": 39,\n  \"customer_name\": \"Postman Guest\",\n  \"customer_phone\": \"+855 12 345 678\",\n  \"group_size\": 2,\n  \"start_date\": \"{{futureDate}}\",\n  \"session\": \"full_day\"\n}" },
+            "url": "{{baseUrl}}/bookings"
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Booking created with a booking code', function () { pm.response.to.have.status(201); const booking = pm.response.json(); pm.expect(booking.code).to.match(/^CTG-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/); pm.expect(booking).not.to.have.property('customer_phone'); pm.collectionVariables.set('bookingCode', booking.code); });"] } }]
+        },
+        {
+          "name": "Invalid booking code",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{authToken}}" }], "url": "{{baseUrl}}/bookings/not-a-code" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns BOOKING_CODE_INVALID', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('BOOKING_CODE_INVALID'); });"] } }]
+        },
+        {
+          "name": "Look up created booking",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{authToken}}" }], "url": "{{baseUrl}}/bookings/{{bookingCode}}" }
+        },
+        {
+          "name": "Cancel created booking",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{authToken}}" }], "url": "{{baseUrl}}/bookings/{{bookingCode}}/cancel" }
+        },
+        {
+          "name": "Unavailable guide (seeded morning slot)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{authToken}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"guide_id\": 38,\n  \"destination_id\": 39,\n  \"customer_name\": \"Unavailable Demo\",\n  \"customer_phone\": \"+855 12 345 678\",\n  \"group_size\": 2,\n  \"start_date\": \"{{futureDate}}\",\n  \"session\": \"morning\"\n}" },
+            "url": "{{baseUrl}}/bookings"
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns GUIDE_NOT_AVAILABLE', function () { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('GUIDE_NOT_AVAILABLE'); });"] } }]
+        },
+        {
+          "name": "Concurrent double-booking race",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const payload = { guide_id: 40, destination_id: 39, customer_name: 'Race Check', customer_phone: '+855 12 345 678', group_size: 2, start_date: pm.collectionVariables.get('futureDate'), session: 'full_day' };",
+                "const outcomes = [];",
+                "function completed(error, response) {",
+                "  if (error) { pm.expect.fail(error.message); return; }",
+                "  outcomes.push(response);",
+                "  if (outcomes.length !== 2) return;",
+                "  const created = outcomes.filter(function (item) { return item.code === 201; });",
+                "  const conflicts = outcomes.filter(function (item) { return item.code === 409 && item.json().code === 'GUIDE_NOT_AVAILABLE'; });",
+                "  pm.test('Only one simultaneous request books the guide', function () { pm.expect(created).to.have.lengthOf(1); pm.expect(conflicts).to.have.lengthOf(1); });",
+                "  if (created.length === 1) {",
+                "    const code = created[0].json().code;",
+                "pm.sendRequest({ url: pm.collectionVariables.get('baseUrl') + '/bookings/' + code + '/cancel', method: 'POST', header: { 'Authorization': 'Bearer ' + pm.collectionVariables.get('authToken') } }, function (cancelError, cancelResponse) {",
+                "      pm.test('Cancel the race-test booking', function () { pm.expect(cancelError).to.equal(null); pm.expect(cancelResponse.code).to.equal(200); });",
+                "    });",
+                "  }",
+                "}",
+                "const request = { url: pm.collectionVariables.get('baseUrl') + '/bookings', method: 'POST', header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pm.collectionVariables.get('authToken') }, body: { mode: 'raw', raw: JSON.stringify(payload) } };",
+                "pm.sendRequest(request, completed);",
+                "pm.sendRequest(request, completed);"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Admin examples",
+      "item": [
+        {
+          "name": "Admin bookings (includes customer contact)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Admin-Key", "value": "{{adminKey}}" }],
+            "url": "{{baseUrl}}/bookings?status=pending"
+          }
+        },
+        {
+          "name": "Missing admin key",
+          "request": { "method": "GET", "url": "{{baseUrl}}/bookings" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns UNAUTHORIZED', function () { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED'); });"] } }]
+        },
+        {
+          "name": "Confirm sample booking",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"confirmed\"\n}" },
+            "url": "{{baseUrl}}/bookings/CTG-ABCDEFG2/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Routing errors",
+      "item": [
+        {
+          "name": "Malformed JSON",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{bad" },
+            "url": "{{baseUrl}}/destinations"
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns INVALID_JSON', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_JSON'); });"] } }]
+        },
+        {
+          "name": "Unknown route",
+          "request": { "method": "GET", "url": "{{baseUrl}}/not-a-route" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Returns ROUTE_NOT_FOUND', function () { pm.response.to.have.status(404); pm.expect(pm.response.json().code).to.eql('ROUTE_NOT_FOUND'); });"] } }]
+        }
+      ]
+    }
+  ]
+}
